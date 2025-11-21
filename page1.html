@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>IoT Stopwatch</title>
+
+<style>
+    body{
+        margin:0;
+        background:#0b0f1a;
+        color:white;
+        text-align:center;
+        padding-top:40px;
+        font-family:Arial;
+    }
+    #timeDisplay{
+        font-size:60px;
+        color:#4bdfff;
+        text-shadow:0 0 12px #4bdfff;
+        margin-bottom:25px;
+    }
+    #laps{
+        width:80%;
+        max-width:420px;
+        margin:20px auto;
+        padding:12px;
+        height:230px;
+        overflow-y:auto;
+        background:#111827;
+        border-radius:10px;
+        border:1px solid #4bdfff;
+        text-align:left;
+    }
+    .lap-item{
+        padding:6px;
+        border-bottom:1px solid #333;
+        color:#4bdfff;
+        font-family:monospace;
+    }
+</style>
+</head>
+
+<body>
+
+<h1>IoT Stopwatch</h1>
+<div id="timeDisplay">00:00.000</div>
+<div id="laps"></div>
+
+<script>
+/* ------------------------------------
+   BLOCK BACK/REDIRECT FROM websocket.js
+------------------------------------ */
+history.pushState(null, null, location.href);
+window.onpopstate = () => history.go(1);
+
+/* ------------------------------------
+   TIMER VARIABLES
+------------------------------------ */
+let running = false;
+let stopped = false;
+let resetStage = 0;
+let startTime = 0;
+let accumulated = 0;
+let laps = [];
+
+/* ------------------------------------
+   FORMAT TIME
+------------------------------------ */
+function format(sec){
+    let ms = Math.floor((sec - Math.floor(sec)) * 1000);
+    let s = Math.floor(sec) % 60;
+    let m = Math.floor(sec / 60) % 60;
+    return `${String(m).padStart(2,"0")}:${String(s).padStart(2,"0")}.${String(ms).padStart(3,"0")}`;
+}
+
+/* ------------------------------------
+   UPDATE LOOP
+------------------------------------ */
+function update(){
+    let elapsed = running ? accumulated + (performance.now()-startTime)/1000 : accumulated;
+    document.getElementById("timeDisplay").textContent = format(elapsed);
+    requestAnimationFrame(update);
+}
+update();
+
+/* ------------------------------------
+   START / LAP
+------------------------------------ */
+function startOrLap(){
+    if (!running){
+        startTime = performance.now();
+        running = true;
+        stopped = false;
+        resetStage = 0;
+    } else {
+        let total = accumulated + (performance.now() - startTime)/1000;
+        let text = `Lap ${laps.length+1} — ${format(total)}`;
+        laps.push(text);
+
+        let d = document.createElement("div");
+        d.className="lap-item";
+        d.textContent=text;
+        lapsDiv.prepend(d);
+    }
+}
+
+/* ------------------------------------
+   RESET SEQUENCE
+------------------------------------ */
+function resetAction(){
+    // 1st reset → STOP TIMER
+    if (running){
+        accumulated += (performance.now()-startTime)/1000;
+        running = false;
+        stopped = true;
+        resetStage = 1;
+        return;
+    }
+
+    // 2nd reset → CLEAR TIMER
+    if (!running && resetStage === 1){
+        accumulated = 0;
+        startTime = 0;
+        laps = [];
+        document.getElementById("laps").innerHTML = "";
+        document.getElementById("timeDisplay").textContent = "00:00.000";
+        resetStage = 2;
+        return;
+    }
+
+    // 3rd reset → EXIT PAGE
+    if (resetStage === 2){
+        window.location.href = "index.html";
+    }
+}
+
+/* ------------------------------------
+   WEBSOCKET LISTENER
+------------------------------------ */
+const lapsDiv = document.getElementById("laps");
+let ws = new WebSocket("ws://localhost:8080");
+
+ws.onmessage = (event)=>{
+    let msg = event.data;
+
+    if(msg==="TASK_1"){
+        startOrLap();
+    }
+    if(msg==="RESET_TRIGGERED"){
+        resetAction();
+    }
+};
+</script>
+
+</body>
+</html>

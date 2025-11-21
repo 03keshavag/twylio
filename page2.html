@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Task 2 Page</title>
+
+<link rel="stylesheet" href="style.css">
+<script src="websocket.js"></script>
+
+<!-- Connect to Python Friday WebSocket -->
+<script>
+let pyWS = new WebSocket("ws://localhost:8765");
+
+pyWS.onopen = () => {
+    console.log("Connected to Python Friday AI");
+};
+
+pyWS.onmessage = (event) => {
+    const msg = event.data;
+
+    if (msg === "START_ANIMATION") {
+        document.querySelector(".friday-orb").classList.add("pulse");
+    }
+    else if (msg === "STOP_ANIMATION") {
+        document.querySelector(".friday-orb").classList.remove("pulse");
+    }
+};
+</script>
+
+<!-- Friday orb animation styles -->
+<style>
+.friday-wrapper {
+    margin: 25px auto;
+    text-align: center;
+}
+
+.friday-orb {
+    width: 150px;
+    height: 150px;
+    margin: 0 auto 20px;
+    border-radius: 50%;
+    background: radial-gradient(circle, #00eaff, #006f83);
+    box-shadow: 0 0 20px #00eaff, 0 0 40px rgba(0, 234, 255, 0.4);
+}
+
+.pulse {
+    animation: fridayPulse 1.5s infinite ease-in-out;
+}
+
+@keyframes fridayPulse {
+    0% { transform: scale(1); box-shadow: 0 0 20px #00eaff; }
+    50% { transform: scale(1.12); box-shadow: 0 0 40px #00eaff; }
+    100% { transform: scale(1); box-shadow: 0 0 20px #00eaff; }
+}
+
+.friday-text {
+    color: #9be8ff;
+    font-size: 1.1rem;
+    text-shadow: 0 0 10px #00eaff;
+}
+
+.start-btn, .stop-btn {
+    width: 50%;
+    padding: 12px;
+    margin: 10px auto;
+    display: block;
+    background: #00d4ff;
+    color: black;
+    border: none;
+    border-radius: 12px;
+    font-weight: bold;
+    cursor: pointer;
+    font-size: 1.1rem;
+}
+
+.start-btn:hover {
+    background: #00f7ff;
+}
+
+.stop-btn {
+    background: #ff4e4e;
+}
+
+.stop-btn:hover {
+    background: #ff7a7a;
+}
+</style>
+
+</head>
+<body>
+
+<header>
+  <h1>Task 2</h1>
+  <nav>
+    <a href="index.html">Home</a>
+    <a href="result.html">Saved Actions</a>
+    <a href="contact.html">Contact</a>
+  </nav>
+</header>
+
+<div class="contact-page">
+
+  <div class="friday-wrapper">
+      <div class="friday-orb"></div>
+      <div class="friday-text">Friday AI Active</div>
+  </div>
+
+  <button class="start-btn" onclick="startFriday()">Start Friday</button>
+  <button class="stop-btn" onclick="stopFriday()">Stop Friday</button>
+
+  <h2>Your Task 2 Action</h2>
+  <p>This page opens when the user performs <b>2 clicks</b>.</p>
+
+  <button onclick="goBack()">Back</button>
+</div>
+
+<script>
+function startFriday() {
+    ws.send("START_FRIDAY");
+}
+
+function stopFriday() {
+    ws.send("STOP_FRIDAY");
+}
+
+function goBack(){
+    window.location.href = "index.html";
+}
+</script>
+
+</body>
+</html>

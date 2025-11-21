@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Task 3 Page</title>
+<link rel="stylesheet" href="style.css">
+<script src="websocket.js"></script>
+</head>
+<body>
+
+<header>
+  <h1>Task 3</h1>
+  <nav>
+    <a href="index.html">Home</a>
+    <a href="result.html">Saved Actions</a>
+    <a href="contact.html">Contact</a>
+  </nav>
+</header>
+
+<div class="contact-page">
+  <h2>Your Task 3 Action</h2>
+  <p>This page opens when the user performs <b>3 clicks</b>.</p>
+
+  <button onclick="goBack()">Back</button>
+</div>
+
+<script>
+function goBack(){
+    window.location.href = "index.html";
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Click Configurator</title>
+  <link rel="stylesheet" href="style.css" />
+  <script src="script.js" defer></script>
+  <script src="websocket.js"></script>
+
+</head>
+<body>
+  <header>
+    <h1>Click Action Configurator</h1>
+    <nav>
+      <a href="result.html">Saved Actions</a>
+      <a href="contact.html">Contact</a>
+    </nav>
+  </header>
+
+  <div class="container">
+    <section class="config-box">
+      <h2>Select Click Type</h2>
+      <select id="clickSelect" aria-label="Select click type">
+        <option value="1">1 Click</option>
+        <option value="2">2 Clicks</option>
+        <option value="3">3 Clicks</option>
+        <option value="4">4 Clicks</option>
+      </select>
+
+      <h2>Select Action</h2>
+      <select id="actionSelect" aria-label="Select action"></select>
+
+      <button id="saveBtn">Save Action</button>
+      <button id="resetBtn" class="danger">Reset All</button>
+      <div id="savedMsg" class="hidden">Saved!</div>
+    </section>
+  </div>
+</body>
+</html>
