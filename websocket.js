@@ -33,17 +33,17 @@ ws.onmessage = (event) => {
     // ---------------------------------------
     else if (task === "RESET_TRIGGERED") {
 
-        // Get current page file name
+        // Tell backend to stop pill reminder too
+        ws.send("STOP_PILL");   
+
         const currentPage = window.location.pathname;
 
-        // If on index page → full reset
         if (currentPage.includes("index") || currentPage === "/") {
             console.log("Full reset triggered");
             localStorage.clear();
             window.location.href = "index.html";
         }
 
-        // If on subpages → just go back home
         else if (
             currentPage.includes("page1") ||
             currentPage.includes("page2") ||
@@ -67,16 +67,38 @@ function runAction(actionName) {
         window.location.href = "page1.html";
     }
 
-    else if (actionName === "Send Location") {
+    else if (actionName === "FRIDAY") {
         window.location.href = "page2.html";
     }
 
     else if (actionName === "Emergency") {
-        window.location.href = "page3.html";
+    ws.send("START_SMS");
+}
+    else if (actionName === "PILL"){
+        console.log("Triggering medical.py backend...");
+        ws.send("START_PILL");
+    }
+    // ⭐⭐⭐ MEDICAL HANDLER ⭐⭐⭐
+    else if (actionName === "Medical") {
+        console.log("Triggering medical.py backend...");
+        ws.send("START_MEDICAL");
+    }
+    else if (actionName === "VoiceNote") {
+        console.log("Starting Voice_recording.py backend...");
+        ws.send("START_VOICE");
     }
 
-    else if (actionName === "Open Info Page") {
-        window.location.href = "page4.html";
+    // ⭐⭐⭐ PILL HANDLER (correct match to script.js) ⭐⭐⭐
+    else if (actionName === "Pill") {
+        console.log("Starting pill_reminder.py backend...");
+        ws.send("START_PILL");
+    }
+    else if (actionName === "SECURITYGAURD") {
+    window.location.href = "test.html";
+    }
+    else if (actionName === "LiveLocation") {
+    console.log("Redirecting to Live Location sender...");
+    window.location.href = "locationsender.html";
     }
 
     else {

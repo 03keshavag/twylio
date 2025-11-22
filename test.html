@@ -1,0 +1,321 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Auto-send Lazy Message — 30s Inactivity</title>
+
+  <style>
+    :root {
+      --bg: #071018;
+      --card: #0d1719;
+      --text: #e6f6f7;
+      --muted: #9fbcc3;
+      --accent: #27d17f;
+      --danger: #ff6b6b;
+    }
+    body {
+      margin:0;
+      min-height:100vh;
+      background: linear-gradient(180deg,#031117 0%, #071318 100%);
+      color: var(--text);
+      font-family: Inter, Roboto, Arial, sans-serif;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      padding:28px;
+    }
+    .card {
+      width:840px;
+      background:var(--card);
+      border-radius:12px;
+      padding:18px;
+      box-shadow: 0 12px 36px rgba(0,0,0,0.6);
+    }
+    h1 { margin:0 0 8px 0; font-size:20px; }
+    .top-row { display:flex; gap:12px; align-items:center; }
+    .timer {
+      margin-left:auto;
+      background:#052428;
+      padding:10px 14px;
+      border-radius:10px;
+      text-align:center;
+      width:220px;
+    }
+    .countdown { font-size:26px; font-weight:800; color:var(--accent); }
+    .state { font-size:12px; color:var(--muted); margin-top:4px; }
+
+    .controls { display:flex; gap:10px; margin-top:14px; align-items:center; }
+    .btn { padding:8px 12px; border-radius:8px; border:none; cursor:pointer; font-weight:700; background:#14c; color:white; }
+    .btn.secondary { background:#222d30; color:var(--muted); }
+    label { color:var(--muted); font-size:13px; }
+
+    .press-indicator {
+      width:54px;
+      height:54px;
+      border-radius:50%;
+      background:#0b0f10;
+      border:2px solid #072024;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      font-weight:800;
+      color:var(--muted);
+      margin-left:10px;
+      transition: background 120ms ease, color 120ms ease, transform 120ms ease;
+    }
+    .press-indicator.active {
+      background: var(--accent);
+      color: #012b12;
+      transform: scale(1.06);
+      box-shadow: 0 6px 18px rgba(39,209,127,0.18);
+    }
+
+    .status { margin-top:14px; color:var(--muted); }
+    .log {
+      margin-top:12px;
+      background: #021617;
+      border-radius:8px;
+      padding:12px;
+      max-height:260px;
+      overflow:auto;
+      font-family: monospace;
+      font-size:13px;
+      color:#bfe8df;
+    }
+
+    footer { margin-top:12px; color: #7fb0ad; font-size:12px; text-align:right; }
+  </style>
+</head>
+
+<body>
+
+<div class="card" role="main">
+    <div class="top-row">
+      <div>
+        <h1>Auto-send Lazy Message on Inactivity</h1>
+        <div class="desc" style="color:var(--muted); font-size:13px;">
+          If you do <strong>not</strong> press <strong>Space</strong> for <strong>10 seconds</strong>, an SMS with
+          <strong>"Man get up get up get up"</strong> will be sent automatically.
+        </div>
+      </div>
+
+      <div class="timer">
+        <div style="font-size:12px; color:var(--muted);">Next automatic send in</div>
+        <div class="countdown" id="countdown">10s</div>
+        <div class="state" id="stateLabel">State: Active (waiting)</div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <button id="manualSend" class="btn">Send Now (manual location)</button>
+
+      <label>Timeout (sec):
+        <input id="timeoutSec" type="number" value="10" min="5"
+          style="margin-left:6px; width:72px; padding:6px 8px; border-radius:6px; background:#06131a; border:1px solid #0b2b2f; color:var(--text)" />
+      </label>
+      <button id="applyBtn" class="btn secondary">Apply</button>
+
+      <button id="backBtn" class="btn secondary" style="margin-left:auto; background:#333;">Back</button>
+
+      <div style="margin-left:20px; display:flex; align-items:center;">
+        <div style="color:var(--muted); font-size:13px;">Space press</div>
+        <div id="pressIndicator" class="press-indicator" title="Space press indicator">SP</div>
+      </div>
+    </div>
+
+    <div class="status" id="status">Status: Idle</div>
+
+    <div class="log" id="log"></div>
+
+    <footer>Make sure your Flask server is running at <code>http://127.0.0.1:5000</code></footer>
+  </div>
+
+
+<script>
+/* ------------------------------------------------------
+      PREVENT BACK BUTTON (same as websocket.js logic)
+------------------------------------------------------ */
+history.pushState(null, null, location.href);
+window.onpopstate = () => history.go(1);
+
+/* ------------------------------------------------------
+      WEBSOCKET CONNECTION (Arduino → Browser)
+------------------------------------------------------ */
+let ws = new WebSocket("ws://localhost:8080");
+
+ws.onmessage = function(event){
+    let msg = event.data;
+
+    // RESET from IoT (D8)
+    if(msg === "RESET_TRIGGERED"){
+        window.location.href = "index.html";
+    }
+};
+
+/* ------------------------------------------------------
+      BACK BUTTON CLICK → same as Reset action
+------------------------------------------------------ */
+document.getElementById("backBtn").addEventListener("click", () => {
+    window.location.href = "index.html";
+});
+
+
+/* ------------------------------------------------------
+      ORIGINAL INACTIVITY LOGIC (FULLY PRESERVED)
+------------------------------------------------------ */
+(() => {
+  const serverUrlLocation = 'http://127.0.0.1:5000/send-location';
+  const serverUrlLazy = 'http://127.0.0.1:5000/send-lazy';
+  const logEl = document.getElementById('log');
+  const statusEl = document.getElementById('status');
+  const countdownEl = document.getElementById('countdown');
+  const stateLabel = document.getElementById('stateLabel');
+  const pressIndicator = document.getElementById('pressIndicator');
+
+  const manualBtn = document.getElementById('manualSend');
+  const applyBtn = document.getElementById('applyBtn');
+  const timeoutInput = document.getElementById('timeoutSec');
+
+  let timeoutSec = Number(timeoutInput.value) || 10;
+
+  let countdownRemaining = timeoutSec;
+  let countdownInterval = null;
+  let inactivityTimeout = null;
+  let sendInterval = null;
+  let isInactive = false;
+
+  function log(...parts) {
+    const ts = new Date().toLocaleTimeString();
+    logEl.insertAdjacentHTML('afterbegin', `<div>[${ts}] ${parts.join(' ')}</div>`);
+  }
+
+  function setStatus(txt) { statusEl.textContent = 'Status: ' + txt; }
+  function setStateLabel(txt) { stateLabel.textContent = 'State: ' + txt; }
+  function updateCountdownDisplay() { countdownEl.textContent = `${countdownRemaining}s`; }
+
+  function clearAllTimers() {
+    if (countdownInterval) clearInterval(countdownInterval);
+    if (inactivityTimeout) clearTimeout(inactivityTimeout);
+    if (sendInterval) clearInterval(sendInterval);
+    countdownInterval = null;
+    inactivityTimeout = null;
+    sendInterval = null;
+  }
+
+  function startCountdown() {
+    clearAllTimers();
+    isInactive = false;
+    countdownRemaining = timeoutSec;
+    updateCountdownDisplay();
+    setStateLabel('Active (waiting)');
+    setStatus('Waiting…');
+
+    countdownInterval = setInterval(() => {
+      countdownRemaining -= 1;
+      if (countdownRemaining <= 0) countdownRemaining = 0;
+      updateCountdownDisplay();
+    }, 1000);
+
+    inactivityTimeout = setTimeout(enterInactiveMode, timeoutSec * 1000);
+  }
+
+  function enterInactiveMode() {
+    isInactive = true;
+    setStateLabel('Inactive (sending lazy SMS)');
+    setStatus('Sending lazy SMS repeatedly…');
+    log('Inactivity detected → sending lazy message now.');
+
+    sendLazyMessage();
+
+    sendInterval = setInterval(() => sendLazyMessage(), timeoutSec * 1000);
+
+    countdownRemaining = timeoutSec;
+    updateCountdownDisplay();
+    countdownInterval = setInterval(() => {
+      countdownRemaining -= 1;
+      if (countdownRemaining <= 0) countdownRemaining = timeoutSec;
+      updateCountdownDisplay();
+    }, 1000);
+  }
+
+  function onSpacePressed() {
+    pressIndicator.classList.add('active');
+    setTimeout(() => pressIndicator.classList.remove('active'), 250);
+
+    log('Space pressed → resetting countdown.');
+    clearAllTimers();
+    startCountdown();
+  }
+
+  async function sendLazyMessage() {
+    setStatus('Sending lazy message…');
+    log('Sending lazy SMS → server…');
+    try {
+      const res = await fetch(serverUrlLazy, { method: 'POST', headers: {'Content-Type': 'application/json'} });
+      const json = await res.json().catch(()=>null);
+      log('Lazy SMS server response:', JSON.stringify(json));
+      setStatus('Lazy SMS sent.');
+    } catch (err) {
+      log('Lazy SMS error:', err.toString());
+      setStatus('Lazy SMS failed.');
+    }
+  }
+
+  async function requestAndSendLocation() {
+    if (!navigator.geolocation) {
+      log('Geolocation unsupported.');
+      setStatus('Geolocation unsupported.');
+      return;
+    }
+
+    setStatus('Requesting location…');
+
+    navigator.geolocation.getCurrentPosition(async pos => {
+      const lat = pos.coords.latitude;
+      const lon = pos.coords.longitude;
+      log(`Got location → ${lat}, ${lon}`);
+
+      setStatus('Sending location to server…');
+
+      try {
+        const res = await fetch(serverUrlLocation, {
+          method: 'POST',
+          headers: {'Content-Type':'application/json'},
+          body: JSON.stringify({lat, lon})
+        });
+        const json = await res.json().catch(()=>null);
+        log('Server OK (location):', JSON.stringify(json));
+        setStatus('Location SMS sent.');
+      } catch (err) {
+        log('Location send failed:', err.toString());
+        setStatus('Location send failed.');
+      }
+    }, err => {
+      log('Geolocation error:', err.message);
+      setStatus('Geolocation failure.');
+    });
+  }
+
+  window.addEventListener('keydown', ev => {
+    if (ev.code === 'Space') {
+      ev.preventDefault();
+      onSpacePressed();
+    }
+  });
+
+  manualBtn.addEventListener('click', requestAndSendLocation);
+
+  applyBtn.addEventListener('click', () => {
+    const v = Number(timeoutInput.value);
+    if (!isFinite(v) || v < 5) { alert('Enter a number ≥ 5'); return; }
+    timeoutSec = Math.round(v);
+    log('Timeout changed to', timeoutSec);
+    startCountdown();
+  });
+
+  startCountdown();
+})();
+</script>
+
+</body>
+</html>

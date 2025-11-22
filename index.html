@@ -4,14 +4,17 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>Click Configurator</title>
+
+  <!-- CSS + JS -->
   <link rel="stylesheet" href="style.css" />
   <script src="script.js" defer></script>
-  <script src="websocket.js"></script>
-
+  <script src="websocket.js" defer></script>
 </head>
+
 <body>
+
   <header>
-    <h1>Click Action Configurator</h1>
+    <h1>CLICK ACTION CONFIGURATOR</h1>
     <nav>
       <a href="result.html">Saved Actions</a>
       <a href="contact.html">Contact</a>
@@ -20,6 +23,7 @@
 
   <div class="container">
     <section class="config-box">
+
       <h2>Select Click Type</h2>
       <select id="clickSelect" aria-label="Select click type">
         <option value="1">1 Click</option>
@@ -33,8 +37,11 @@
 
       <button id="saveBtn">Save Action</button>
       <button id="resetBtn" class="danger">Reset All</button>
+
       <div id="savedMsg" class="hidden">Saved!</div>
+
     </section>
   </div>
+
 </body>
 </html>

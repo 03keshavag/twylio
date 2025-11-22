@@ -1,22 +1,15 @@
 // actions list (keeps your domain-specific actions + generic ones)
 const actionOptions = [
-  "Emergency",
+  "SECURITYGAURD",
   "TIMER",
   "FRIDAY",
-  "Open Info Page",
-  "Call Family",
-  "Call Doctor",
-  "Play Music",
-  "Show Health Tips",
-  "Open Map",
-  "SOS Flashlight",
-  "Vibration Alert",
-  "GPS Track",
-  "Nearby Hospitals",
-  "Nearby Police Station",
-  "Weather Update"
+  "Medical",
+  "Pill",               // ⭐ ADDED NEW OPTION ⭐
+  "Emergency",
+  "CallConnector",
+  "LiveLocation",
+  "VoiceNote"
 ];
-
 
 const clickSelect = document.getElementById("clickSelect");
 const actionSelect = document.getElementById("actionSelect");
@@ -57,7 +50,7 @@ saveBtn.addEventListener("click", () => {
 
 // RESET ONLY 1–4 CLICKS
 resetBtn.addEventListener("click", () => {
-  for (let i = 1; i <= 4; i++) {      // ← FIXED (was 6)
+  for (let i = 1; i <= 4; i++) {     
     localStorage.removeItem("click_" + i);
   }
   savedMsg.classList.remove("hidden");
@@ -72,23 +65,39 @@ function runAction(actionName) {
     console.log("Running action:", actionName);
 
     if (actionName === "TIMER") {
-        // Go to page 1
         window.location.href = "page1.html";
     }
 
     else if (actionName === "FRIDAY") {
-        // Go to page 2
         window.location.href = "page2.html";
     }
+    else if (actionName === "LiveLocation") {
+    console.log("Opening live location page...");
+    window.location.href = "locationsender.html";
+  }
 
+    else if (actionName === "SECURITYGAURD") {
+        window.location.href = "test.html";
+    }
+
+    // ⭐ MEDICAL → DIRECTLY TRIGGERS PYTHON ⭐
+    else if (actionName === "Medical") {
+        console.log("Triggering medical.py backend...");
+        if (window.ws) window.ws.send("START_MEDICAL");
+    }
+
+    // ⭐ NEW: PILL REMINDER → DIRECTLY RUN PYTHON ⭐
+    else if (actionName === "Pill") {
+        console.log("Triggering pill reminder...");
+        ws.send("START_PILL");
+        return;
+    }
     else if (actionName === "Emergency") {
-        // Go to page 3
-        window.location.href = "page3.html";
+       ws.send("START_SMS");
+    }
+    else if (actionName === "VoiceNote") {
+        console.log("Starting Voice_recording.py backend...");
+        ws.send("START_VOICE");
     }
 
-    else if (actionName === "Open Info Page") {
-        // Go to page 4
-        window.location.href = "page4.html";
-    }
 }
-

@@ -1,0 +1,325 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Auto-send Location — 30s Inactivity</title>
+  <style>
+    :root {
+      --bg: #071018;
+      --card: #0d1719;
+      --text: #e6f6f7;
+      --muted: #9fbcc3;
+      --accent: #27d17f; /* contrasting color for Space press */
+      --danger: #ff6b6b;
+    }
+    body {
+      margin:0;
+      min-height:100vh;
+      background: linear-gradient(180deg,#031117 0%, #071318 100%);
+      color: var(--text);
+      font-family: Inter, Roboto, Arial, sans-serif;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      padding:28px;
+    }
+    .card {
+      width:840px;
+      background:var(--card);
+      border-radius:12px;
+      padding:18px;
+      box-shadow: 0 12px 36px rgba(0,0,0,0.6);
+    }
+    h1 { margin:0 0 8px 0; font-size:20px; }
+    .top-row { display:flex; gap:12px; align-items:center; }
+    .timer {
+      margin-left:auto;
+      background:#052428;
+      padding:10px 14px;
+      border-radius:10px;
+      text-align:center;
+      width:220px;
+    }
+    .countdown { font-size:26px; font-weight:800; color:var(--accent); }
+    .state { font-size:12px; color:var(--muted); margin-top:4px; }
+
+    .controls { display:flex; gap:10px; margin-top:14px; align-items:center; }
+    .btn { padding:8px 12px; border-radius:8px; border:none; cursor:pointer; font-weight:700; background:#14c; color:white; }
+    .btn.secondary { background:#222d30; color:var(--muted); }
+    label { color:var(--muted); font-size:13px; }
+
+    .press-indicator {
+      width:54px;
+      height:54px;
+      border-radius:50%;
+      background:#0b0f10;
+      border:2px solid #072024;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      font-weight:800;
+      color:var(--muted);
+      margin-left:10px;
+      transition: background 120ms ease, color 120ms ease, transform 120ms ease;
+    }
+    .press-indicator.active {
+      background: var(--accent);
+      color: #012b12;
+      transform: scale(1.06);
+      box-shadow: 0 6px 18px rgba(39,209,127,0.18);
+    }
+
+    .status { margin-top:14px; color:var(--muted); }
+    .log {
+      margin-top:12px;
+      background: #021617;
+      border-radius:8px;
+      padding:12px;
+      max-height:260px;
+      overflow:auto;
+      font-family: monospace;
+      font-size:13px;
+      color:#bfe8df;
+    }
+
+    footer { margin-top:12px; color: #7fb0ad; font-size:12px; text-align:right; }
+  </style>
+</head>
+<body>
+  <div class="card" role="main">
+    <div class="top-row">
+      <div>
+        <h1>Auto-send Location on Inactivity</h1>
+        <div class="desc" style="color:var(--muted); font-size:13px;">
+          If you do <strong>not</strong> press <strong>Space</strong> for <strong>10 seconds</strong>, this page will automatically retrieve your geolocation and send it to the server. It will continue sending every 30s until you press Space again.
+        </div>
+      </div>
+
+      <div class="timer" aria-live="polite">
+        <div style="font-size:12px; color:var(--muted);">Next automatic send in</div>
+        <div class="countdown" id="countdown">10s</div>
+        <div class="state" id="stateLabel">State: Active (waiting)</div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <button id="manualSend" class="btn">Send Now (manual)</button>
+      <label>Timeout (sec): <input id="timeoutSec" type="number" value="10" min="5" style="margin-left:6px; width:72px; padding:6px 8px; border-radius:6px; background:#06131a; border:1px solid #0b2b2f; color:var(--text)" /></label>
+      <button id="applyBtn" class="btn secondary">Apply</button>
+
+      <div style="margin-left:auto; display:flex; align-items:center;">
+        <div style="color:var(--muted); font-size:13px;">Space press</div>
+        <div id="pressIndicator" class="press-indicator" title="Space press indicator">SP</div>
+      </div>
+    </div>
+
+    <div class="status" id="status">Status: Idle</div>
+
+    <div class="log" id="log"></div>
+    <button onclick="goBack()">Back</button>
+
+    <footer>Make sure your Flask server is running at <code>http://127.0.0.1:5000/send-location</code></footer>
+  </div>
+<script>
+(() => {
+  const serverUrl = 'http://127.0.0.1:5000/send-location'; // update if your server uses a different host/port
+  const logEl = document.getElementById('log');
+  const statusEl = document.getElementById('status');
+  const countdownEl = document.getElementById('countdown');
+  const stateLabel = document.getElementById('stateLabel');
+  const pressIndicator = document.getElementById('pressIndicator');
+
+  const manualBtn = document.getElementById('manualSend');
+  const applyBtn = document.getElementById('applyBtn');
+  const timeoutInput = document.getElementById('timeoutSec');
+
+  let timeoutSec = Number(timeoutInput.value) || 10;
+
+  // Timers & intervals
+  let countdownRemaining = timeoutSec;
+  let countdownInterval = null;      // updates visible countdown every second
+  let inactivityTimeout = null;      // triggers entering "inactive" state after timeoutSec
+  let sendInterval = null;           // when inactive, repeatedly send every timeoutSec
+  let isInactive = false;
+
+  function log(...parts) {
+    const ts = new Date().toLocaleTimeString();
+    logEl.insertAdjacentHTML('afterbegin', `<div>[${ts}] ${parts.join(' ')}</div>`);
+  }
+
+  function setStatus(txt) {
+    statusEl.textContent = 'Status: ' + txt;
+  }
+
+  function setStateLabel(txt) {
+    stateLabel.textContent = 'State: ' + txt;
+  }
+
+  function updateCountdownDisplay() {
+    countdownEl.textContent = `${countdownRemaining}s`;
+  }
+
+  function clearAllTimers() {
+    if (countdownInterval) { clearInterval(countdownInterval); countdownInterval = null; }
+    if (inactivityTimeout) { clearTimeout(inactivityTimeout); inactivityTimeout = null; }
+    if (sendInterval) { clearInterval(sendInterval); sendInterval = null; }
+  }
+
+  function startCountdown() {
+    // Stops repeating sends and starts the visible countdown to next inactivity trigger.
+    clearAllTimers();
+    isInactive = false;
+    countdownRemaining = timeoutSec;
+    updateCountdownDisplay();
+    setStateLabel('Active (waiting)');
+    setStatus('Waiting for Space presses. Will enter inactive mode if no Space for the timeout.');
+    // update every second
+    countdownInterval = setInterval(() => {
+      countdownRemaining -= 1;
+      if (countdownRemaining <= 0) {
+        countdownRemaining = 0;
+        updateCountdownDisplay();
+        clearInterval(countdownInterval);
+        countdownInterval = null;
+      } else {
+        updateCountdownDisplay();
+      }
+    }, 1000);
+    // schedule inactivity trigger
+    inactivityTimeout = setTimeout(enterInactiveMode, timeoutSec * 1000);
+  }
+
+  function enterInactiveMode() {
+    // Called when user has been inactive for timeoutSec
+    isInactive = true;
+    setStateLabel('Inactive — sending every ' + timeoutSec + 's');
+    setStatus('Inactive mode: sending location immediately and then every ' + timeoutSec + ' seconds until Space is pressed.');
+    log('Inactivity detected: entering inactive mode. Sending immediately and scheduling repeated sends.');
+
+    // Immediately send once, then set repeating interval
+    requestAndSendLocation()
+      .then(() => {
+        // start repeating every timeoutSec
+        sendInterval = setInterval(() => {
+          requestAndSendLocation();
+        }, timeoutSec * 1000);
+        // show countdown to next send
+        countdownRemaining = timeoutSec;
+        updateCountdownDisplay();
+        // show an internal countdown to next send
+        if (!countdownInterval) {
+          countdownInterval = setInterval(() => {
+            countdownRemaining -= 1;
+            if (countdownRemaining <= 0) {
+              countdownRemaining = timeoutSec; // reset for next cycle
+            }
+            updateCountdownDisplay();
+          }, 1000);
+        }
+      })
+      .catch(() => {
+        // still start repeating sends even if first failed
+        sendInterval = setInterval(() => {
+          requestAndSendLocation();
+        }, timeoutSec * 1000);
+      });
+  }
+
+  function onSpacePressed() {
+    // Visual indication
+    pressIndicator.classList.add('active');
+    setTimeout(() => pressIndicator.classList.remove('active'), 250);
+
+    // Reset behavior: stop repeated sends and restart countdown
+    if (isInactive) {
+      log('Space pressed: leaving inactive mode and stopping repeated sends.');
+    } else {
+      log('Space pressed: resetting inactivity countdown.');
+    }
+    clearAllTimers();
+    startCountdown();
+  }
+
+  async function requestAndSendLocation() {
+    if (!navigator.geolocation) {
+      setStatus('Geolocation not supported by browser.');
+      log('Error: geolocation not supported.');
+      return;
+    }
+    setStatus('Requesting geolocation (permission dialog may appear)...');
+    return new Promise((resolve, reject) => {
+      navigator.geolocation.getCurrentPosition(
+        async (pos) => {
+          const lat = pos.coords.latitude;
+          const lon = pos.coords.longitude;
+          log(`Got geolocation: ${lat.toFixed(6)}, ${lon.toFixed(6)} (acc ${pos.coords.accuracy}m)`);
+          setStatus('Sending to server...');
+          try {
+            const res = await fetch(serverUrl, {
+              method: 'POST',
+              headers: {'Content-Type': 'application/json' /*, 'X-API-KEY': 'your-key-if-set' */},
+              body: JSON.stringify({lat, lon})
+            });
+            const json = await res.json().catch(()=>null);
+            if (res.ok) {
+              setStatus('Location sent (sid: ' + (json && json.sid ? json.sid : 'n/a') + ')');
+              log('Server responded OK:', JSON.stringify(json));
+              resolve();
+            } else {
+              setStatus('Server error: ' + res.status);
+              log('Server error', res.status, JSON.stringify(json));
+              reject(new Error('Server responded ' + res.status));
+            }
+          } catch (err) {
+            setStatus('Network/fetch error');
+            log('Fetch error:', err.toString());
+            reject(err);
+          }
+        },
+        (err) => {
+          setStatus('Geolocation failed or permission denied');
+          log('Geolocation error:', err.message || err.code);
+          reject(err);
+        },
+        { enableHighAccuracy: false, timeout: 10000, maximumAge: 30000 }
+      );
+    });
+  }
+
+  // Key handling
+  window.addEventListener('keydown', (ev) => {
+    if (ev.code === 'Space') {
+      ev.preventDefault();
+      onSpacePressed();
+    }
+  });
+
+  // Manual controls
+  manualBtn.addEventListener('click', () => {
+    log('Manual send requested.');
+    // Manual send doesn't change current mode — but we'll send once
+    requestAndSendLocation().catch(err => log('Manual send failed:', err && err.toString()));
+  });
+
+  applyBtn.addEventListener('click', () => {
+    const v = Number(timeoutInput.value);
+    if (!isFinite(v) || v < 5) {
+      alert('Enter a number >= 5');
+      return;
+    }
+    timeoutSec = Math.round(v);
+    log('Timeout updated to ' + timeoutSec + 's');
+    startCountdown();
+  });
+
+  // Initialize
+  startCountdown();
+  log('Page loaded. Countdown started with timeout ' + timeoutSec + 's.');
+
+})();
+function goBack(){
+    window.location.href = "index.html";
+}
+</script>
+</body>
+</html>
